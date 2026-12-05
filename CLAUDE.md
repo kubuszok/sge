@@ -22,6 +22,9 @@ converted, 0 not started, 66 skipped (stdlib replacements), 0 deferred.
 - **All 4 platforms are baseline**: JVM, JS, Native, Android — changes must be non-regressing on all
 - Use `re-scale` commands or `sbt --client` — never bare `sbt` (avoids the JVM startup tax on every invocation)
 - **sbt server stuck?** kill with `re-scale proc kill --kind sbt --dir .`, fix the cause, retry
+- The `sbt` plugin (kubuszok/agent-skills, enabled in `.claude/settings.json`) refuses bare/batch `sbt` and
+  multi-argument `sbt --client`, and shuts the worktree's sbt server down when a session or subagent ends;
+  its `sbt-server` / `sbt-gotchas` skills cover the server and sbt 2 caching
 - **Porting is binary — 100% or not done**: Every method, every branch, every edge case in the original must be ported. A file at 74% coverage is incomplete, not "mostly done". Do not rationalize partial work as acceptable. Do not describe missing logic as "low priority" or "diminishing returns". If the original has it, the port must have it.
 
 ## Project Structure
@@ -192,7 +195,7 @@ Per-project rule overrides live at `.rescale/claude-hooks.yaml`.
 | Tool | Purpose |
 |------|---------|
 | `re-scale` | CLI toolkit — builds, tests, git, enforce, databases, process management, doctor, runner |
-| `metals-mcp` | Compile, search, inspect, format (install via `cs install metals-mcp`) |
+| `metals` MCP server | Compile, search, inspect, format. Provided by the `metals` plugin (one `metals-mcp` per worktree, installed and stopped by the plugin's hooks; see its `metals-mcp` skill) |
 | `context7` MCP | External library docs (LWJGL, scala-js-dom, etc) |
 | `./original-src/libgdx/` | Local reference source. **Never fetch from GitHub.** |
 | `../lls/` | [lls](https://github.com/kubuszok/lls) (lowlevel-scala) local checkout. Shared zero-allocation types extracted from `sge.utils.*`. Changes to `lowlevel.*` types go to lls, not sge. |
@@ -298,7 +301,7 @@ gate.
 
 **CI-specific mechanisms:**
 - **Withdrawn platforms (2026-07-16, revisit post-0.1.0)**: macos-x86_64 (Apple ended Intel support) and windows-aarch64 (Scala Native can't target it; tiny JVM user share) are no longer tested on CI. Release artifacts still ship untested. See docs/architecture/platform-targets.md.
-- Demos always consume published sge-build plugin (`sbt publishLocal` in sge-build/ required after plugin changes)
+- Demos always consume published sge-build plugin (`sbt --client "reload; publishLocal"` in sge-build/ required after plugin changes)
 - `SGE_SKIP_NATIVE_VALIDATION=true` — skip native lib validation when only Android/subset libs present
 - `matrix.native` flag — controls which verify-release steps run per platform (native link, static curl)
 - ANGLE shared libs built in sge-native-providers repo, distributed as provider JARs

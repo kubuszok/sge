@@ -5,16 +5,14 @@
 ### metals-mcp
 
 Official Metals MCP server from [scalameta/metals](https://github.com/scalameta/metals).
-Install via Coursier:
-
-```bash
-cs install metals-mcp
-```
-
-The lifecycle wrapper that the legacy tool shipped (`metals start/stop/status`)
-is not yet ported into `re-scale` core (deferred — see
-`re-scale/docs/cross-flavor-diff.md` for the rationale). For now, run the
-binary directly or wire it into your editor.
+For Claude Code it comes from the `metals` plugin of
+[kubuszok/agent-skills](https://github.com/kubuszok/agent-skills/tree/master/plugins/metals),
+enabled in `.claude/settings.json`: it registers the `metals` MCP server
+(`metals-mcp --workspace <project dir> --transport stdio`, so every worktree and
+subagent gets its own instance), installs `metals-mcp` with Coursier at session
+start and stops it at session end. Its `metals-mcp` skill describes the tools.
+Outside Claude Code, install it with `cs install metals-mcp` and wire it into
+your editor or agent.
 
 MCP tools available: `compile-file`, `compile-full`, `glob-search`, `typed-glob-search`,
 `inspect`, `get-docs`, `get-usages`, `find-dep`, `list-modules`, `format-file`, `test`.
@@ -54,6 +52,13 @@ sbt --client scalafmt
 
 The `--client` flag connects to an already-running SBT server (or starts one if needed), making
 subsequent commands much faster. **Never use bare `sbt`** — always use `sbt --client`.
+Several tasks go in ONE quoted argument (`sbt --client "a; b"`).
+
+In Claude Code the `sbt` plugin of
+[kubuszok/agent-skills](https://github.com/kubuszok/agent-skills/tree/master/plugins/sbt)
+(enabled in `.claude/settings.json`) refuses bare/batch `sbt`, multi-argument
+`sbt --client` and pattern kills, and runs `sbt --client shutdown` when a session
+or subagent ends.
 
 ## `re-scale` CLI
 

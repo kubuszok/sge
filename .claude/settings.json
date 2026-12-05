@@ -3,7 +3,7 @@
     "CLAUDE_CODE_SUPPRESS_SESSION_ATTRIBUTION": "1"
   },
   "permissions": {
-    "allow": ["Bash", "mcp__metals__*", "WebFetch", "WebSearch"]
+    "allow": ["Bash", "mcp__plugin_metals_metals__*", "WebFetch", "WebSearch"]
   },
   "extraKnownMarketplaces": {
     "kubuszok": { "source": { "source": "github", "repo": "kubuszok/agent-skills" } }
@@ -12,24 +12,14 @@
     "sbt-kubuszok@kubuszok": true,
     "baltic-porter@kubuszok": true,
     "re-scale-porting@kubuszok": true,
-    "multiarch-scala@kubuszok": true
+    "multiarch-scala@kubuszok": true,
+    "sbt@kubuszok": true,
+    "metals@kubuszok": true
   },
-  "enabledMcpjsonServers": ["metals"],
+  "disabledMcpjsonServers": ["metals"],
   "enableAllProjectMcpServers": true,
   "attribution": {
     "commit": "",
     "pr": ""
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "RS=\"$(command -v re-scale || true)\"; [ -z \"$RS\" ] && RS=\"$(ls -t \"$HOME\"/.local/share/re-scale/*/bin/re-scale 2>/dev/null | head -1)\"; [ -z \"$RS\" ] && RS=\"$HOME/Workspaces/kubuszok/re-scale/bin/re-scale\"; [ -x \"$RS\" ] && \"$RS\" metals start --port 7845 >> \"$CLAUDE_PROJECT_DIR/.rescale/.metals-hook.log\" 2>&1 || true"
-          }
-        ]
-      }
-    ]
   }
 }
