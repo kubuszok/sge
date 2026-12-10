@@ -29,6 +29,12 @@ CHECKS = (["Plan matrix", "Scalafmt check", "re-scale enforce", "sge-build scrip
           + ["Native runtime (linux-x86_64)", "Gauntlet (headless probes)", "Desktop IT tests", "JVM Platform IT tests", "Android IT tests"])
 VERSION_COMMAND = "show sge/version"
 PUBLISH_COMMAND = "root/publishLocal"
+SENSOR_SUITES = (
+    ("sge-test-android-smoke", "sge.smoke.FirstAccelerometerSampleSuite", 3),
+    ("sge-it-android", "sge.android.AndroidSensorBaselineSuite", 2),
+)
+GATE_COMMAND = ("verifyLocal; sge-android-smoke/testOnly sge.smoke.FirstAccelerometerSampleSuite; "
+                "sge-it-android/testOnly sge.android.AndroidSensorBaselineSuite")
 
 
 def require(condition, message):
@@ -356,6 +362,7 @@ def generated_sources(checkout, pins):
 
 def test_census(checkout, started):
     counts = {}
+    sensors = {}
     for report in sorted((checkout / "target/out").glob("*/scala-3.9.0/*/test-reports/TEST-*.xml")):
         if report.stat().st_mtime_ns < started:
             continue
@@ -364,6 +371,11 @@ def test_census(checkout, started):
         require(suite.tag == "testsuite", "unknown test report format")
         require(not suite.findall(".//failure") and not suite.findall(".//error"), "failed testcase in XML census")
         require(int(suite.get("tests", "0")) == len(suite.findall("testcase")), "XML test count differs from named testcases")
+        if axis == "jvm" and any(module == m and suite.get("name") == name for m, name, _ in SENSOR_SUITES):
+            key = (module, suite.get("name"))
+            require(key not in sensors, "duplicate sensor suite XML")
+            require(int(suite.get("skipped", "0")) == len(suite.findall("testcase/skipped")), "sensor suite XML skipped count differs from named testcases")
+            sensors[key] = (int(suite.get("tests", "0")), int(suite.get("skipped", "0")))
         row = counts.setdefault(axis, {}).setdefault(module, {"suites": 0, "tests": 0, "failed": 0, "errors": 0, "ignored": 0})
         row["suites"] += 1
         for field, attr in (("tests", "tests"), ("failed", "failures"), ("errors", "errors"), ("ignored", "skipped")):
@@ -376,6 +388,9 @@ def test_census(checkout, started):
             require(row.get("tests", 0) > row.get("ignored", 0), f"no fresh executed test outcomes for {axis}/{module}")
     for module in ("sge-jvm-platform-api", "sge-test-android-robolectric"):
         require(counts.get("jvm", {}).get(module, {}).get("tests", 0) > 0, f"no fresh JVM test outcomes for {module}")
+    for module, name, minimum in SENSOR_SUITES:
+        tests, ignored = sensors.get((module, name), (0, 0))
+        require(tests >= minimum and ignored == 0, f"required sensor suite lacks fresh executed cases: {name}")
     require(not any(r["failed"] or r["errors"] for modules in counts.values() for r in modules.values()), "failed test report in census")
     for modules in counts.values():
         for row in modules.values():
@@ -394,11 +409,11 @@ def gate(request, checkout, head):
     launcher, evidence, _, pins = build_inputs(request, checkout)
     started = []
     log = evidence / "verify-local.log"
-    owned_build(launcher, checkout, "verifyLocal", log, on_start=lambda: started.append(time.time_ns()))
+    owned_build(launcher, checkout, GATE_COMMAND, log, on_start=lambda: started.append(time.time_ns()))
     require(command(["git", "rev-parse", "HEAD"], checkout) == head and not dirty(checkout), "source changed during gate")
     require((checkout / "target/local-verification").read_text().strip() == head, "verifyLocal did not verify captured HEAD")
     result = {"platforms": ["jvm", "js", "native"], "log": str(log), "generated_sources": generated_sources(checkout, pins), "test_census": test_census(checkout, started[0]),
-              "android": "bridge compilation and Robolectric run in verifyLocal; emulator IT is a separate required CI check"}
+              "android": "bridge compilation and Robolectric in verifyLocal, plus both sensor unit suites; emulator IT is a separate required CI check"}
     output = evidence / "sge-gate.json"
     output.write_text(json.dumps(result, indent=2) + "\n")
     return {"success": True, "head": head, "mode": request["mode"], "evidence": {"path": str(output), "sha256": hashlib.sha256(output.read_bytes()).hexdigest(), **result}}

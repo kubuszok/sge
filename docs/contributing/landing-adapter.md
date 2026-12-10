@@ -48,9 +48,14 @@ pre-start or final shutdown prevents success. This prevents a server surviving a
 killed local-proof process from retaining its old repository settings during a
 later central gate. Never point the adapter at another owner's running checkout.
 
-`gate` requires a clean committed source tree, runs the canonical `verifyLocal`
-alias, rechecks source identity, and requires `target/local-verification` to name
-the captured head. That alias runs formatting, JVM tests, Scala.js tests, Native
+`gate` requires a clean committed source tree and runs one SDKMAN command string:
+
+```text
+verifyLocal; sge-android-smoke/testOnly sge.smoke.FirstAccelerometerSampleSuite; sge-it-android/testOnly sge.android.AndroidSensorBaselineSuite
+```
+
+It rechecks source identity and requires `target/local-verification` to name
+the captured head. The alias runs formatting, JVM tests, Scala.js tests, Native
 tests, and the Android bridge compile/Robolectric lane. Platform evidence is
 `jvm`, `js`, and `native`. Actual Android emulator integration, native FFI/runtime,
 desktop integration, packaging and documentation retain their separate required
@@ -64,7 +69,11 @@ required modules and unexplained compiled suites without fresh XML stop the gate
 their difference. Suites remain a separate count. Required modules must execute
 at least one case. FreeType has no JS axis, tools is JVM-only, and physics3d has
 only JVM/JS test sources; these actual build differences are explicit exclusions.
-JVM platform API and Robolectric reports are required too.
+JVM platform API and Robolectric reports are required too. The two appended pure
+sensor suites are outside that alias: their named fresh XML must contain at least
+three and two real, unignored cases respectively. A zero-case or stale report cannot
+satisfy them. If either appended task fails, the whole gate fails even when
+`verifyLocal` already wrote its stamp; owned server shutdown still runs.
 
 Generated-input proof checks every active marker against exact inputs: engine and
 independent LLS policy pins, recorded upstream gitlinks, JDK 25, generator source,

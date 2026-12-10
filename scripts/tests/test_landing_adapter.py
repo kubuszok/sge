@@ -49,6 +49,7 @@ class AdapterTest(unittest.TestCase):
         self.wrong_marker = False
         self.missing_native = False
         self.stale_xml = False
+        self.sensor_defect = None
         self.mutate_source = False
         self.active_head = HEAD
         self.patches = [patch.object(adapter, "command", self.command), patch.object(adapter.subprocess, "run", self.fake_run)]
@@ -127,11 +128,36 @@ class AdapterTest(unittest.TestCase):
         elif task == "root/publishLocal":
             self.publish()
         else:
-            self.assertEqual(task, "verifyLocal")
-            self.generate()
+            self.assertEqual(task, adapter.GATE_COMMAND)
+            for step in task.split("; "):
+                if self.fail == step:
+                    return subprocess.CompletedProcess(args, 7)
+                if step == "verifyLocal":
+                    self.generate()
+                elif step == "sge-android-smoke/testOnly sge.smoke.FirstAccelerometerSampleSuite":
+                    self.sensor_report("sge-test-android-smoke", "sge.smoke.FirstAccelerometerSampleSuite", 3)
+                elif step == "sge-it-android/testOnly sge.android.AndroidSensorBaselineSuite":
+                    self.sensor_report("sge-it-android", "sge.android.AndroidSensorBaselineSuite", 2)
+                else:
+                    raise AssertionError(step)
             if self.mutate_source:
                 (self.root / "build.sbt").write_text("unexpected source edit")
         return subprocess.CompletedProcess(args, 0)
+
+    def sensor_report(self, module, name, count):
+        defect = self.sensor_defect[1] if self.sensor_defect and self.sensor_defect[0] == module else None
+        if defect == "missing":
+            return
+        xml = self.root / "target/out/jvm/scala-3.9.0" / module / "test-reports/TEST-Suite.xml"
+        xml.parent.mkdir(parents=True, exist_ok=True)
+        cases = 0 if defect in ("zero", "invented-count") else count
+        skipped = 1 if defect == "ignored" else 0
+        actual_skipped = defect in ("ignored", "undeclared-skip")
+        children = ''.join(f'<testcase name="sensor-{i}">{"<skipped/>" if actual_skipped and i == 0 else ""}</testcase>' for i in range(cases))
+        xml.write_text(f'<testsuite name="{name}" tests="{count if defect == "invented-count" else cases}" failures="0" errors="0" skipped="{skipped}">{children}</testsuite>')
+        if defect == "stale":
+            import os
+            os.utime(xml, (1, 1))
 
     def generate(self):
         target = self.root / "target"
@@ -197,15 +223,41 @@ class AdapterTest(unittest.TestCase):
 
     def test_local_gate_runs_full_alias_and_censuses_all_supported_modules(self):
         result = self.call("gate")
-        self.assertEqual(self.calls, ["shutdown", "verifyLocal", "shutdown"])
+        self.assertEqual(self.calls, ["shutdown", "verifyLocal; sge-android-smoke/testOnly sge.smoke.FirstAccelerometerSampleSuite; sge-it-android/testOnly sge.android.AndroidSensorBaselineSuite", "shutdown"])
         self.assertEqual(result["evidence"]["platforms"], ["jvm", "js", "native"])
         self.assertEqual(len(result["evidence"]["generated_sources"]["scopes"]), 15)
         self.assertEqual(result["evidence"]["test_census"]["modules"]["jvm"]["sge-test-android-robolectric"]["tests"], 2)
+        modules = result["evidence"]["test_census"]["modules"]["jvm"]
+        self.assertEqual(modules["sge-test-android-smoke"]["executed"], 3)
+        self.assertEqual(modules["sge-it-android"]["executed"], 2)
+
+    def test_both_sensor_suites_require_fresh_nonzero_real_case_outcomes(self):
+        for module in ("sge-test-android-smoke", "sge-it-android"):
+            for defect in ("missing", "zero", "ignored", "stale", "invented-count"):
+                with self.subTest(module=module, defect=defect):
+                    self.sensor_defect = (module, defect)
+                    with self.assertRaisesRegex(ValueError, "sensor suite|XML test count"):
+                        self.call("gate")
+
+    def test_sensor_task_failure_after_verification_stamp_still_fails_gate_and_shuts_down(self):
+        self.fail = "sge-it-android/testOnly sge.android.AndroidSensorBaselineSuite"
+        with self.assertRaisesRegex(ValueError, "sbt failed"):
+            self.call("gate")
+        self.assertEqual((self.root / "target/local-verification").read_text(), HEAD)
+        self.assertEqual(self.calls[-1], "shutdown")
+        self.assertFalse((self.root / "target/evidence/sge-gate.json").exists())
+
+    def test_sensor_xml_cannot_hide_skipped_case_behind_zero_summary(self):
+        for module in ("sge-test-android-smoke", "sge-it-android"):
+            with self.subTest(module=module):
+                self.sensor_defect = (module, "undeclared-skip")
+                with self.assertRaisesRegex(ValueError, "sensor suite XML skipped count"):
+                    self.call("gate")
 
     def test_old_server_wrong_ivy_is_stopped_before_central_gate(self):
         self.old_server = True
         self.call("gate", mode="central")
-        self.assertEqual(self.calls, ["shutdown", "verifyLocal", "shutdown"])
+        self.assertEqual(self.calls, ["shutdown", adapter.GATE_COMMAND, "shutdown"])
 
     def test_failed_pre_start_shutdown_blocks_build(self):
         self.fail = "shutdown"
