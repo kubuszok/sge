@@ -9,13 +9,17 @@ runs:
   using: composite
   steps:
     - name: Check formatting
-      shell: bash
-      run: sbt "scalafmtCheckAll; scalafmtSbtCheck"
+      uses: ./.github/actions/sbt-guarded
+      with:
+        command: sbt "scalafmtCheckAll; scalafmtSbtCheck"
+        require: ""
 
     - name: Check formatting (sge-build)
-      shell: bash
-      working-directory: sge-build
-      run: sbt "scalafmtCheckAll; scalafmtSbtCheck"
+      uses: ./.github/actions/sbt-guarded
+      with:
+        command: sbt "scalafmtCheckAll; scalafmtSbtCheck"
+        working-directory: sge-build
+        require: ""
 
     - name: Check formatting (demos)
       shell: bash

@@ -58,6 +58,20 @@ runs:
         key: coursier-snapshots-${{ runner.os }}-${{ hashFiles('project/plugins.sbt', 'project/Versions.scala') }}
         enableCrossOsArchive: false
 
+    # Coursier's Windows ZIP extraction needs unzip; MinGit does not always ship it.
+    - name: Ensure unzip is available (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        if (-not (Get-Command unzip.exe -ErrorAction SilentlyContinue)) {
+          choco install unzip --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Chocolatey could not install unzip" }
+        }
+        $unzip = Get-Command unzip.exe -ErrorAction Stop
+        & $unzip.Source -v
+        if ($LASTEXITCODE -ne 0) { throw "unzip is not usable" }
+
     - uses: coursier/setup-action@v3.0.2
       with:
         jvm: ${{ inputs.architecture == '' && inputs.jvm || '' }}

@@ -38,6 +38,8 @@ runs:
         # with no test failing is retried whole, the cached error markers cleared first. A multi-module
         # run resolves a later module after earlier modules' tests passed, so tests having RUN is no bar.
         download='Premature EOF|Error fetching artifacts|Error downloading|ResolveException|could not retrieve sbt'
+        # A download warning earlier in the log must not turn a real source/style failure into a retry.
+        build_failure='==> X |[Ff]ailed: [Tt]otal|Failed tests:|scalafmt:.*(must be formatted|isn.t formatted properly|failed)|[Cc]ompilation failed|[0-9]+ errors? found|^\[error\] -- .*Error:|^\[error\] .*\.(scala|sbt):[0-9]+:'
         attempt=1
         while true; do
           if [ -n "$GUARDED_SENTINEL" ]; then rm -f "$GUARDED_SENTINEL"; fi
@@ -46,7 +48,7 @@ runs:
           code=${PIPESTATUS[0]}
           set -e
           if [ "$code" -eq 0 ] || [ "$attempt" -ge 3 ] || ! grep -qE "$download" "$log" ||
-             grep -qE '==> X |[Ff]ailed: [Tt]otal|Failed tests:' "$log"; then
+             grep -qE "$build_failure" "$log"; then
             break
           fi
           echo "dependency download failed, retrying (attempt $((attempt + 1)) of 3)"
