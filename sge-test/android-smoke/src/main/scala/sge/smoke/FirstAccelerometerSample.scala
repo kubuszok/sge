@@ -2,7 +2,7 @@ package sge
 package smoke
 
 /** Waits without blocking rendering for the first gravity sample, then preserves the strict sensor result. */
-private[smoke] final class FirstAccelerometerSample(maxWaitMillis: Long) {
+final private[smoke] class FirstAccelerometerSample(maxWaitMillis: Long) {
 
   private var completed: Boolean = false
 
