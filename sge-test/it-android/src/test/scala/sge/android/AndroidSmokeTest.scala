@@ -235,10 +235,15 @@ class AndroidSmokeTest extends FunSuite {
 
       // Launch the smoke activity
       System.err.println("Launching SmokeActivity ...")
-      val (launchExit, _, launchErr) = adb(adbPath, "shell", "am", "start", "-n", s"$PACKAGE/$ACTIVITY")
+      // The AVD's default sensor state is not a fixture. Establish gravity before the
+      // listener can observe its first sample; a missing console/sensor is a test failure.
+      val launchResult = AndroidSensorBaseline.launch(emulatorConsole) {
+        adb(adbPath, "shell", "am", "start", "-n", s"$PACKAGE/$ACTIVITY")
+      }
+      val (launchExit, _, launchErr) = launchResult.fold(message => fail(message), identity)
       assert(launchExit == 0, s"Activity launch failed:\n$launchErr")
 
-      // Phase 1: Let app start and run initial checks (frame 5)
+      // Phase 1: Let app start and run initial checks (frame 5, plus the bounded first sensor sample)
       Thread.sleep(3000)
 
       // Phase 2: Inject touch event — adb sends tap to center of screen
@@ -280,10 +285,10 @@ class AndroidSmokeTest extends FunSuite {
       }.toSeq
       val reportedChecks = checkResults.map(_._1).toSet
 
-      // The frame-phase subsystem checks SmokeListener emits on frame 5
-      // (runSubsystemChecks + setupTouchTracking). These fire purely from the
+      // The frame-phase subsystem checks SmokeListener starts on frame 5
+      // (runSubsystemChecks + setupTouchTracking, plus the sensor sample deadline). These fire purely from the
       // render loop, so they are RELIABLY reported on the headless CI emulator.
-      // Requiring the whole set proves the app reached and finished frame 5
+      // Requiring the whole set proves the app reached and finished the initial checks
       // without crashing mid-phase: a crash before frame 5 leaves some of these
       // missing (fail), and a crash after one frame likewise never gets here.
       //
@@ -352,7 +357,7 @@ class AndroidSmokeTest extends FunSuite {
       // do NOT require SMOKE_TEST_PASSED: that marker only fires when ALL checks
       // pass, but FILEHANDLE_TYPES legitimately fails on the headless CI
       // emulator (see below), so it never fires on CI. The
-      // frame-phase check set + frame floor is a stronger, honest signal than the
+      // frame-phase check set (including the sensor deadline) + frame floor is a stronger, honest signal than the
       // old "SMOKE_TEST_PASSED || any single frame" condition.
       val MinFrameMarkers = 3
       assert(

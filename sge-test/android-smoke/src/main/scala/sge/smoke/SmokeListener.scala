@@ -26,6 +26,7 @@ class SmokeListener()(using sge: Sge) extends ApplicationListener {
   private var checksRun:        Boolean = false
   private var postChecksRun:    Boolean = false
   private[smoke] var allPassed: Boolean = true
+  private val sensorSample = new FirstAccelerometerSample(2000L)
 
   // Lifecycle tracking — counts how many times pause/resume are called
   @volatile private var pauseCount:  Int = 0
@@ -64,6 +65,10 @@ class SmokeListener()(using sge: Sge) extends ApplicationListener {
       checksRun = true
       runSubsystemChecks()
     }
+
+    // Sensor callbacks are asynchronous; five rendered frames do not imply a first sample.
+    // Keep rendering while waiting, but report the original strict failure at the deadline.
+    if (checksRun && !sensorSample.isComplete) checkSensors(elapsed)
 
     // Run post-adb checks after 6 seconds (adb events arrive at ~3s, lifecycle at ~5s)
     if (elapsed >= 6000 && !postChecksRun) {
@@ -116,7 +121,6 @@ class SmokeListener()(using sge: Sge) extends ApplicationListener {
     checkClipboard()
     checkDisplayMetrics()
     checkFileHandleTypes()
-    checkSensors()
     setupTouchTracking()
   }
 
@@ -355,7 +359,7 @@ class SmokeListener()(using sge: Sge) extends ApplicationListener {
         logCheck("DISPLAY", passed = false, s"Exception: ${e.getMessage}")
     }
 
-  private def checkSensors(): Unit =
+  private def checkSensors(elapsedMillis: Long): Unit =
     try {
       val input  = sge.input
       val hasAcc = input.isPeripheralAvailable(Input.Peripheral.Accelerometer)
@@ -366,33 +370,31 @@ class SmokeListener()(using sge: Sge) extends ApplicationListener {
       val ay = input.accelerometerY
       val az = input.accelerometerZ
 
-      // Save initial reading for later injection comparison
-      initialAccelX = ax
-      initialAccelY = ay
-      initialAccelZ = az
-
       // Read gyroscope — emulator at rest should report near-zero
       val gx = input.gyroscopeX
       val gy = input.gyroscopeY
       val gz = input.gyroscopeZ
 
-      if (!hasAcc) {
-        logCheck("SENSORS", passed = false, "Accelerometer not available")
-      } else {
-        // At least one accelerometer axis should be non-zero (gravity)
-        val accelMagnitude = Math.sqrt((ax * ax + ay * ay + az * az).toDouble)
-        if (accelMagnitude < 0.1) {
-          logCheck("SENSORS", passed = false, s"Accelerometer magnitude too low: $accelMagnitude (acc=$ax,$ay,$az)")
-        } else {
-          logCheck(
-            "SENSORS",
-            passed = true,
-            s"acc=($ax,$ay,$az) mag=${"%.1f".format(accelMagnitude)}, gyro=($gx,$gy,$gz), hasGyro=$hasGyr"
-          )
+      // At least one accelerometer axis should be non-zero (gravity)
+      sensorSample.poll(elapsedMillis, hasAcc, ax, ay, az).foreach { result =>
+        // Save initial reading for later injection comparison
+        initialAccelX = ax
+        initialAccelY = ay
+        initialAccelZ = az
+        result match {
+          case Left(message) =>
+            logCheck("SENSORS", passed = false, message)
+          case Right(accelMagnitude) =>
+            logCheck(
+              "SENSORS",
+              passed = true,
+              s"acc=($ax,$ay,$az) mag=${"%.1f".format(accelMagnitude)}, gyro=($gx,$gy,$gz), hasGyro=$hasGyr"
+            )
         }
       }
     } catch {
       case e: Exception =>
+        sensorSample.cancel()
         logCheck("SENSORS", passed = false, s"Exception: ${e.getMessage}")
     }
 
