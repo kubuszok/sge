@@ -58,6 +58,19 @@ runs:
         key: coursier-snapshots-${{ runner.os }}-${{ hashFiles('project/plugins.sbt', 'project/Versions.scala') }}
         enableCrossOsArchive: false
 
+    # Both cs and sbt 2's Coursier read this explicit file, on every runner OS.
+    # Only Central is mirrored; snapshot, Android and plugin resolvers are retained.
+    - name: Configure Maven Central mirror
+      shell: bash
+      run: |
+        set -euo pipefail
+        mirror="$GITHUB_WORKSPACE/.github/ci/maven-central-mirror.properties"
+        if [ ! -f "$mirror" ]; then
+          echo "::error::Versioned Maven Central mirror configuration is missing"
+          exit 1
+        fi
+        printf 'COURSIER_MIRRORS=%s\n' "$mirror" >> "$GITHUB_ENV"
+
     # Coursier's Windows ZIP extraction needs unzip; MinGit does not always ship it.
     - name: Ensure unzip is available (Windows)
       if: runner.os == 'Windows'
