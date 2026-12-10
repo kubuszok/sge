@@ -926,6 +926,13 @@ val `sge-physics` = (projectMatrix in file("sge-extension/physics"))
     jvmPlatformApiClasspath,
     MatrixAction.ForPlatforms(VirtualAxis.jvm).Configure(_.settings(Seq(
       libraryDependencies += "com.kubuszok" % "pnm-provider-sge-physics-desktop" % Versions.nativeComponents,
+      // With the SDK present, sge's Compile/unmanagedJars leaks android.jar here.
+      // Keep that stub off desktop tests: NativeLibLoader otherwise detects Android
+      // and cannot load the desktop physics provider (as in the freetype/gltf filters).
+      Test / fullClasspath := Def.uncached {
+        val conv = fileConverter.value
+        (Test / fullClasspath).value.filterNot(e => conv.toPath(e.data).getFileName.toString == "android.jar")
+      },
       Test / unmanagedClasspath ++= Def.uncached {
         val conv    = fileConverter.value
         val apiDirs = (`sge-jvm-platform-api`.jvm(Versions.scala3) / Compile / products).value
@@ -972,6 +979,13 @@ val `sge-physics3d` = (projectMatrix in file("sge-extension/physics3d"))
     jvmPlatformApiClasspath,
     MatrixAction.ForPlatforms(VirtualAxis.jvm).Configure(_.settings(Seq(
       libraryDependencies += "com.kubuszok" % "pnm-provider-sge-physics3d-desktop" % Versions.nativeComponents,
+      // With the SDK present, sge's Compile/unmanagedJars leaks android.jar here.
+      // Keep that stub off desktop tests: NativeLibLoader otherwise detects Android
+      // and cannot load the desktop physics provider (as in the freetype/gltf filters).
+      Test / fullClasspath := Def.uncached {
+        val conv = fileConverter.value
+        (Test / fullClasspath).value.filterNot(e => conv.toPath(e.data).getFileName.toString == "android.jar")
+      },
       Test / unmanagedClasspath ++= Def.uncached {
         val conv    = fileConverter.value
         val apiDirs = (`sge-jvm-platform-api`.jvm(Versions.scala3) / Compile / products).value
