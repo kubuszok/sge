@@ -33,6 +33,10 @@ SENSOR_SUITES = (
     ("sge-test-android-smoke", "sge.smoke.FirstAccelerometerSampleSuite", 3),
     ("sge-it-android", "sge.android.AndroidSensorBaselineSuite", 2),
 )
+PHYSICS_SUITES = (
+    ("sge-extension-physics", "sge.physics.PhysicsIntegrationSuite", 38),
+    ("sge-extension-physics3d", "sge.physics3d.PhysicsIntegration3dSuite", 29),
+)
 GATE_COMMAND = ("verifyLocal; sge-android-smoke/testOnly sge.smoke.FirstAccelerometerSampleSuite; "
                 "sge-it-android/testOnly sge.android.AndroidSensorBaselineSuite")
 
@@ -362,7 +366,7 @@ def generated_sources(checkout, pins):
 
 def test_census(checkout, started):
     counts = {}
-    sensors = {}
+    required_suites = {}
     for report in sorted((checkout / "target/out").glob("*/scala-3.9.0/*/test-reports/TEST-*.xml")):
         if report.stat().st_mtime_ns < started:
             continue
@@ -370,12 +374,15 @@ def test_census(checkout, started):
         suite = ET.parse(report).getroot()
         require(suite.tag == "testsuite", "unknown test report format")
         require(not suite.findall(".//failure") and not suite.findall(".//error"), "failed testcase in XML census")
-        require(int(suite.get("tests", "0")) == len(suite.findall("testcase")), "XML test count differs from named testcases")
-        if axis == "jvm" and any(module == m and suite.get("name") == name for m, name, _ in SENSOR_SUITES):
+        cases = suite.findall("testcase")
+        require(int(suite.get("tests", "0")) == len(cases), "XML test count differs from named testcases")
+        require(all(len(case.findall("skipped")) <= 1 for case in cases)
+                and int(suite.get("skipped", "0")) == len(suite.findall("testcase/skipped")),
+                "XML skipped count differs from named testcases")
+        if axis == "jvm" and any(module == m and suite.get("name") == name for m, name, _ in SENSOR_SUITES + PHYSICS_SUITES):
             key = (module, suite.get("name"))
-            require(key not in sensors, "duplicate sensor suite XML")
-            require(int(suite.get("skipped", "0")) == len(suite.findall("testcase/skipped")), "sensor suite XML skipped count differs from named testcases")
-            sensors[key] = (int(suite.get("tests", "0")), int(suite.get("skipped", "0")))
+            require(key not in required_suites, "duplicate required JVM suite XML")
+            required_suites[key] = (int(suite.get("tests", "0")), int(suite.get("skipped", "0")))
         row = counts.setdefault(axis, {}).setdefault(module, {"suites": 0, "tests": 0, "failed": 0, "errors": 0, "ignored": 0})
         row["suites"] += 1
         for field, attr in (("tests", "tests"), ("failed", "failures"), ("errors", "errors"), ("ignored", "skipped")):
@@ -388,9 +395,10 @@ def test_census(checkout, started):
             require(row.get("tests", 0) > row.get("ignored", 0), f"no fresh executed test outcomes for {axis}/{module}")
     for module in ("sge-jvm-platform-api", "sge-test-android-robolectric"):
         require(counts.get("jvm", {}).get(module, {}).get("tests", 0) > 0, f"no fresh JVM test outcomes for {module}")
-    for module, name, minimum in SENSOR_SUITES:
-        tests, ignored = sensors.get((module, name), (0, 0))
-        require(tests >= minimum and ignored == 0, f"required sensor suite lacks fresh executed cases: {name}")
+    for label, suites in (("sensor", SENSOR_SUITES), ("physics", PHYSICS_SUITES)):
+        for module, name, minimum in suites:
+            tests, ignored = required_suites.get((module, name), (0, 0))
+            require(tests >= minimum and ignored == 0, f"required {label} suite lacks fresh executed cases: {name}")
     require(not any(r["failed"] or r["errors"] for modules in counts.values() for r in modules.values()), "failed test report in census")
     for modules in counts.values():
         for row in modules.values():

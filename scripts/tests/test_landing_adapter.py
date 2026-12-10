@@ -50,6 +50,8 @@ class AdapterTest(unittest.TestCase):
         self.missing_native = False
         self.stale_xml = False
         self.sensor_defect = None
+        self.physics_defect = None
+        self.generic_skip_defect = None
         self.mutate_source = False
         self.active_head = HEAD
         self.patches = [patch.object(adapter, "command", self.command), patch.object(adapter.subprocess, "run", self.fake_run)]
@@ -146,14 +148,16 @@ class AdapterTest(unittest.TestCase):
 
     def sensor_report(self, module, name, count):
         defect = self.sensor_defect[1] if self.sensor_defect and self.sensor_defect[0] == module else None
+        self.suite_report(module, name, count, defect, "TEST-Suite.xml")
+
+    def suite_report(self, module, name, count, defect, filename):
         if defect == "missing":
             return
-        xml = self.root / "target/out/jvm/scala-3.9.0" / module / "test-reports/TEST-Suite.xml"
+        xml = self.root / "target/out/jvm/scala-3.9.0" / module / "test-reports" / filename
         xml.parent.mkdir(parents=True, exist_ok=True)
-        cases = 0 if defect in ("zero", "invented-count") else count
-        skipped = 1 if defect == "ignored" else 0
-        actual_skipped = defect in ("ignored", "undeclared-skip")
-        children = ''.join(f'<testcase name="sensor-{i}">{"<skipped/>" if actual_skipped and i == 0 else ""}</testcase>' for i in range(cases))
+        cases = 0 if defect in ("zero", "invented-count") else count - 1 if defect == "partial" else count
+        skipped = cases if defect == "all-skipped" else 1 if defect == "ignored" else 0
+        children = ''.join(f'<testcase name="case-{i}">{"<skipped/>" if defect == "all-skipped" or (defect in ("ignored", "undeclared-skip") and i == 0) else ""}</testcase>' for i in range(cases))
         xml.write_text(f'<testsuite name="{name}" tests="{count if defect == "invented-count" else cases}" failures="0" errors="0" skipped="{skipped}">{children}</testsuite>')
         if defect == "stale":
             import os
@@ -178,10 +182,20 @@ class AdapterTest(unittest.TestCase):
                 continue
             xml = target / "out" / axis / "scala-3.9.0" / module / "test-reports/TEST-Suite.xml"
             xml.parent.mkdir(parents=True, exist_ok=True)
-            xml.write_text('<testsuite tests="2" failures="0" errors="0" skipped="0"><testcase name="a"/><testcase name="b"/></testsuite>')
+            defect = self.generic_skip_defect if (axis, module) == ("sjs1", "sge") else None
+            skipped = 1 if defect in ("declared-skip", "invented-skip") else 0
+            child = "<skipped/>" if defect in ("declared-skip", "undeclared-skip") else ""
+            xml.write_text(f'<testsuite tests="2" failures="0" errors="0" skipped="{skipped}"><testcase name="a">{child}</testcase><testcase name="b"/></testsuite>')
             if self.stale_xml:
                 import os
                 os.utime(xml, (1, 1))
+
+        # Keep a separate passing module suite, reproducing the loophole where all
+        # native integration cases skip while a module's aggregate is still green.
+        for module, name, count in (("sge-extension-physics", "sge.physics.PhysicsIntegrationSuite", 38),
+                                    ("sge-extension-physics3d", "sge.physics3d.PhysicsIntegration3dSuite", 29)):
+            defect = self.physics_defect[1] if self.physics_defect and self.physics_defect[0] == module else None
+            self.suite_report(module, name, count, defect, "TEST-Physics.xml")
 
     def publish(self):
         for module, suffix in adapter.PUBLICATIONS:
@@ -230,6 +244,8 @@ class AdapterTest(unittest.TestCase):
         modules = result["evidence"]["test_census"]["modules"]["jvm"]
         self.assertEqual(modules["sge-test-android-smoke"]["executed"], 3)
         self.assertEqual(modules["sge-it-android"]["executed"], 2)
+        self.assertEqual(modules["sge-extension-physics"]["executed"], 40)
+        self.assertEqual(modules["sge-extension-physics3d"]["executed"], 31)
 
     def test_both_sensor_suites_require_fresh_nonzero_real_case_outcomes(self):
         for module in ("sge-test-android-smoke", "sge-it-android"):
@@ -251,8 +267,34 @@ class AdapterTest(unittest.TestCase):
         for module in ("sge-test-android-smoke", "sge-it-android"):
             with self.subTest(module=module):
                 self.sensor_defect = (module, "undeclared-skip")
-                with self.assertRaisesRegex(ValueError, "sensor suite XML skipped count"):
+                with self.assertRaisesRegex(ValueError, "XML skipped count"):
                     self.call("gate")
+
+    def test_both_physics_suites_require_fresh_complete_executed_outcomes(self):
+        for module in ("sge-extension-physics", "sge-extension-physics3d"):
+            for defect in ("missing", "zero", "partial", "ignored", "all-skipped", "stale", "invented-count"):
+                with self.subTest(module=module, defect=defect):
+                    self.physics_defect = (module, defect)
+                    with self.assertRaisesRegex(ValueError, "physics suite|XML test count"):
+                        self.call("gate")
+
+    def test_physics_xml_cannot_hide_skipped_case_behind_zero_summary(self):
+        for module in ("sge-extension-physics", "sge-extension-physics3d"):
+            with self.subTest(module=module):
+                self.physics_defect = (module, "undeclared-skip")
+                with self.assertRaisesRegex(ValueError, "XML skipped count"):
+                    self.call("gate")
+
+    def test_every_report_checks_skip_summary_without_banning_legitimate_other_skips(self):
+        for defect in ("undeclared-skip", "invented-skip"):
+            with self.subTest(defect=defect):
+                self.generic_skip_defect = defect
+                with self.assertRaisesRegex(ValueError, "XML skipped count"):
+                    self.call("gate")
+        self.generic_skip_defect = "declared-skip"
+        result = self.call("gate")
+        row = result["evidence"]["test_census"]["modules"]["sjs1"]["sge"]
+        self.assertEqual((row["tests"], row["ignored"], row["executed"]), (2, 1, 1))
 
     def test_old_server_wrong_ivy_is_stopped_before_central_gate(self):
         self.old_server = True
