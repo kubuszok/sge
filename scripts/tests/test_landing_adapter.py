@@ -122,9 +122,9 @@ class AdapterTest(unittest.TestCase):
             return subprocess.CompletedProcess(args, 8)
         if self.fail == task:
             return subprocess.CompletedProcess(args, 7)
-        if task == "show ThisBuild / version":
+        if task == "show sge/version":
             stdout.write("[info] " + VERSION + "\n")
-        elif task == "publishLocal":
+        elif task == "root/publishLocal":
             self.publish()
         else:
             self.assertEqual(task, "verifyLocal")
@@ -255,12 +255,12 @@ class AdapterTest(unittest.TestCase):
     def test_version_is_normal_consumer_dynver(self):
         self.assertEqual(self.call("version")["version"], VERSION)
         self.assertNotEqual(VERSION, HEAD + "-SNAPSHOT")
-        self.assertEqual(self.calls, ["shutdown", "show ThisBuild / version", "shutdown"])
+        self.assertEqual(self.calls, ["shutdown", "show sge/version", "shutdown"])
 
     def test_publication_requires_actual_version_and_all_51_coordinates(self):
         with self.assertRaises(ValueError):
             self.call("publish-local", version=NEW)
-        self.assertNotIn("publishLocal", self.calls)
+        self.assertNotIn("root/publishLocal", self.calls)
         result = self.call("publish-local")
         self.assertEqual(len(result["artifacts"]), 51)
         self.assertTrue(all(a["version"] == VERSION for a in result["artifacts"]))
@@ -273,7 +273,7 @@ class AdapterTest(unittest.TestCase):
     def test_durable_receipt_reconciles_then_detects_hash_drift(self):
         result = self.call("publish-local")
         self.assertTrue(self.call("publish-local")["reconciled"])
-        self.assertEqual(self.calls.count("publishLocal"), 1)
+        self.assertEqual(self.calls.count("root/publishLocal"), 1)
         Path(result["artifacts"][0]["jar"]).write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "hash changed"):
             self.call("publish-local")

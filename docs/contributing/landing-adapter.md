@@ -75,11 +75,13 @@ also required. The current hand-written glTF/graphs modules and standalone
 RegExodus test project are not silently presented as wired generated/test lanes.
 Generated files are never edited by the adapter.
 
-`version` runs normal `show ThisBuild / version` under SDKMAN, shuts down, and
+`version` runs normal `show sge/version` for the published core under SDKMAN, shuts down, and
 returns the actual consumer dynver. It does not substitute full-head engine
 snapshot syntax. Resolve it after the signed repin commit, because that commit
 changes dynver. `publish-local` re-probes the captured version before plain
-`publishLocal`, with no version override.
+`root/publishLocal`, the explicitly scoped aggregate task, with no version override.
+The probe uses the published project's setting because plugin project settings
+can override the fallback `ThisBuild / version` value.
 
 Root publication has 51 library coordinates: `sge` on JVM/JS/Native, and 17
 `sge-extension-*` libraries. FreeType publishes JVM/Native, tools publishes JVM,

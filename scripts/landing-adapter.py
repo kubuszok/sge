@@ -27,7 +27,8 @@ CHECKS = (["Plan matrix", "Scalafmt check", "re-scale enforce", "sge-build scrip
           + ["Scala.js tests"] + [f"Scala Native tests ({p})" for p in PLATFORMS]
           + [f"Native FFI IT tests ({p})" for p in PLATFORMS]
           + ["Native runtime (linux-x86_64)", "Gauntlet (headless probes)", "Desktop IT tests", "JVM Platform IT tests", "Android IT tests"])
-VERSION_COMMAND = "show ThisBuild / version"
+VERSION_COMMAND = "show sge/version"
+PUBLISH_COMMAND = "root/publishLocal"
 
 
 def require(condition, message):
@@ -190,7 +191,7 @@ def owned_build(launcher, checkout, tasks, log, expected_version=None, before_pu
             if on_start:
                 on_start()
             for task in ([tasks] if isinstance(tasks, str) else tasks):
-                if task == "publishLocal" and before_publish:
+                if task == PUBLISH_COMMAND and before_publish:
                     before_publish()
                 result = subprocess.run(launcher + [str(checkout), task], stdout=output, stderr=subprocess.STDOUT)
                 require(result.returncode == 0, f"sbt failed; see {log}")
@@ -423,7 +424,7 @@ def publish_local(request, checkout, head):
         require(command(["git", "rev-parse", "HEAD"], checkout) == head and not dirty(checkout), "source changed during reconciliation")
         return {**receipt, "reconciled": True}
     marker = evidence / "sge-publication-attempt.json"
-    owned_build(launcher, checkout, [VERSION_COMMAND, "publishLocal"], evidence / "publish-local.log", expected_version=version,
+    owned_build(launcher, checkout, [VERSION_COMMAND, PUBLISH_COMMAND], evidence / "publish-local.log", expected_version=version,
                 before_publish=lambda: prepare_publication(marker, identity, ivy, roots))
     require(command(["git", "rev-parse", "HEAD"], checkout) == head and not dirty(checkout), "source changed during publication")
     artifacts = []
