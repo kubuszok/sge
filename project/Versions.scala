@@ -18,7 +18,7 @@ object Versions {
   val scribe           = "3.19.1"
   val scalajsDom       = "2.8.1"
   val scalaSaxParser   = "0.1.1"
-  val scalaJavaTime    = "2.8.0"
+  val scalaJavaTime    = "2.11.0"
   val scalaJavaLocales = "1.6.0"
   val sttp             = "4.1.5"
   val xml              = "2.5.0"
