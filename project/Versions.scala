@@ -13,7 +13,7 @@ object Versions {
 
   // Dependencies
   val gears            = "0.3.1"
-  val kindlings        = "0.3.4"
+  val kindlings        = "0.4.1"
   val lls              = "0.3.0-78-ge5f5a25-SNAPSHOT"
   val scribe           = "3.19.1"
   val scalajsDom       = "2.8.1"
