@@ -7,6 +7,14 @@ import sbt._
 import scala.scalanative.build.NativeConfig
 import scala.scalanative.sbtplugin.ScalaNativePlugin.autoImport._
 
+/*
+ * Covenant: full-port
+ * Covenant-baseline-spec-pass: 0
+ * Covenant-baseline-loc: 36
+ * Covenant-baseline-methods: SgeNativeConfig,configure,linkingOptions,settings,windows
+ * Covenant-source-reference: SGE-original
+ * Covenant-verified: 2026-12-11
+ */
 /** Native settings shared by the root build and the published SGE plugins. */
 object SgeNativeConfig {
 
@@ -25,9 +33,8 @@ object SgeNativeConfig {
     else existing
   }
 
-  private[sbt] def configure(config: NativeConfig, hostOsName: String): NativeConfig = {
+  private[sbt] def configure(config: NativeConfig, hostOsName: String): NativeConfig =
     config.withLinkingOptions(linkingOptions(config.linkingOptions, config.targetTriple, hostOsName))
-  }
 
   // Apply AFTER NativeProviderPlugin.projectSettings; transform its config
   // rather than replacing provider paths, flags or resource embedding.
