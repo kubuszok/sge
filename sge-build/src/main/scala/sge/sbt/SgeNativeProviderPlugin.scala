@@ -44,5 +44,5 @@ object SgeNativeProviderPlugin extends AutoPlugin {
 
   override def projectSettings: Seq[Setting[_]] = Seq(
     nativeConfig ~= embedResources
-  )
+  ) ++ SgeNativeConfig.settings
 }

@@ -159,7 +159,7 @@ object SgeDesktopNativePlatform extends AutoPlugin {
         // NativeProviderPlugin.projectSettings above re-assigns nativeConfig, dropping the embedding
         // SgeNativeProviderPlugin set, so resources (sge's shaders among them) never reached the binary
         nativeConfig ~= SgeNativeProviderPlugin.embedResources
-      )
+      ) ++ SgeNativeConfig.settings
 }
 
 /** SGE-specific Android platform plugin. Auto-triggers when [[SgePlugin]] and [[multiarch.sbt.AndroidPlugin]] are both enabled.

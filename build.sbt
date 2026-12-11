@@ -263,7 +263,7 @@ def collectClassFiles(classDir: File): Seq[(File, String)] =
   Path.allSubpaths(classDir).toSeq
 
 val nativeProviderSettings = MatrixAction.ForPlatforms(VirtualAxis.native).Configure(
-  _.settings(_root_.multiarch.sbt.NativeProviderPlugin.projectSettings)
+  _.settings(_root_.multiarch.sbt.NativeProviderPlugin.projectSettings ++ _root_.sge.sbt.SgeNativeConfig.settings)
 )
 
 // Baltic Porter: the port's PLATFORM ROWS — `target/balticporter-sge/src_managed/<row>/scala` holds the
