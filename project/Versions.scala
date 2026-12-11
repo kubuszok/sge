@@ -20,7 +20,7 @@ object Versions {
   val scalaSaxParser   = "0.1.1"
   val scalaJavaTime    = "2.8.0"
   val scalaJavaLocales = "1.6.0"
-  val sttp             = "4.1.5"
+  val sttp             = "4.1.6"
   val xml              = "2.5.0"
 
   // Tests
