@@ -58,19 +58,6 @@ runs:
         key: coursier-snapshots-${{ runner.os }}-${{ hashFiles('project/plugins.sbt', 'project/Versions.scala') }}
         enableCrossOsArchive: false
 
-    # Both cs and sbt 2's Coursier read this explicit file, on every runner OS.
-    # Only Central is mirrored; snapshot, Android and plugin resolvers are retained.
-    - name: Configure Maven Central mirror
-      shell: bash
-      run: |
-        set -euo pipefail
-        mirror="$GITHUB_WORKSPACE/.github/ci/maven-central-mirror.properties"
-        if [ ! -f "$mirror" ]; then
-          echo "::error::Versioned Maven Central mirror configuration is missing"
-          exit 1
-        fi
-        printf 'COURSIER_MIRRORS=%s\n' "$mirror" >> "$GITHUB_ENV"
-
     # Coursier's Windows ZIP extraction needs unzip; MinGit does not always ship it.
     - name: Ensure unzip is available (Windows)
       if: runner.os == 'Windows'
@@ -85,10 +72,17 @@ runs:
         & $unzip.Source -v
         if ($LASTEXITCODE -ne 0) { throw "unzip is not usable" }
 
-    - uses: coursier/setup-action@v3.0.2
+    # coursier, the JVM and sbt in one step. Maven Central rate-limits CI runners: cs, the sbt launcher,
+    # sbt builds (meta-builds included) and the sbt install itself resolve from Google's mirror of Maven
+    # Central first and fall back to repo1.maven.org; snapshot, Android and plugin resolvers are retained.
+    # See docs/contributing/ci-maven-central-mirror.md.
+    # No general dependency cache here (`cache: false`): see the snapshot cache above.
+    - name: Set up coursier, JVM and sbt (Maven Central mirror first)
+      uses: kubuszok/github-actions/setup-scala@main
       with:
         jvm: ${{ inputs.architecture == '' && inputs.jvm || '' }}
         apps: sbt
+        cache: false
 
     # For an sbt 2 build the `sbt` launcher defaults to a THIN CLIENT that starts a background
     # server. On a runner that is wrong three times over: the server keeps the environment of the

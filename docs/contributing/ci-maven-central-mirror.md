@@ -1,43 +1,50 @@
 # Maven Central transport on CI
 
-The shared setup-scala action selects the versioned
-`.github/ci/maven-central-mirror.properties` through `COURSIER_MIRRORS` before any
-Coursier invocation. It uses Google's documented public Maven Central mirror for
-the two Central roots only. Artifact coordinates, versions and checksum checks
-stay the same; local, Sonatype snapshots, Google Android and sbt plugin resolvers
-retain their existing definitions. No whole-build repository override is used.
+The shared setup-scala action installs coursier, the JVM and sbt with the organization-wide
+[`kubuszok/github-actions/setup-scala`](https://github.com/kubuszok/github-actions/tree/main/setup-scala)
+action, in one step. It makes every JVM tool of the job try Google's public Maven Central mirror
+first and keep `repo1.maven.org` as a fallback:
 
-This addresses measured HTTP429 failures both in `cs install --contrib sbt` and
-in sbt resolving Robolectric test dependencies. Some responses requested delays
-of more than ten hours, so immediate retries of the same host are insufficient.
+- `cs` and scala-cli: `COURSIER_REPOSITORIES=ivy2Local|<mirror>|central`;
+- the sbt install itself (`cs install sbt`): app versions are looked up on the mirror only. `cs install`
+  merges the version lists of every repository in the app's descriptor, and the coursier/apps
+  descriptors name only `central`, so `-r <mirror>` alone still sends that lookup to repo1. setup-scala
+  installs from a local channel whose descriptors list only the mirror, and falls back to a plain
+  `cs install` if that fails;
+- the sbt launcher (boot jars): `~/.sbt/repositories`;
+- sbt builds and meta-builds: a global setting that puts the mirror in Maven Central's place in
+  `externalResolvers` and `sbtResolvers`, and moves Maven Central (repo1) to the end of the chain.
+  Coursier asks every repository before the one that has an artifact, so with repo1 second, each
+  SNAPSHOT module went through repo1 first and waited out its 429s: a release check resolving a fresh
+  snapshot once sat silent for 45 minutes.
 
-The explicit absolute configuration path avoids differing macOS/Windows/Linux
-configuration-directory defaults and remains valid when commands run from the
-root, sge-build or demos. GitHub exports it to subsequent steps of the same job.
-Local builds do not acquire a new environment setting. Missing configuration
-fails setup instead of silently falling back to the blocked endpoint.
+The step runs with `cache: false`: only the snapshot directory is cached, by the step before it.
 
-Coursier2.1.25-M26 documents `COURSIER_MIRRORS`; sbt2.1.2 explicitly loads the same
-mirror configuration even when its repository list comes from build resolvers.
-`COURSIER_REPOSITORIES` changes CLI defaults and is not an equivalent substitute.
-Robolectric4.18.1 already falls back to this Google mirror in its separate runtime
+Artifact coordinates, versions and checksum checks stay the same; local, Sonatype snapshots,
+Google Android and sbt plugin resolvers keep their existing definitions and places. No
+whole-build repository override is used, and local builds are unaffected.
+
+This addresses measured HTTP 429 failures both in `cs install --contrib sbt` and in sbt resolving
+Robolectric test dependencies. Some responses requested delays of more than ten hours, so
+immediate retries of the same host are insufficient. Coursier retries a repository that answers
+429 rather than moving on, which is why the mirror is first, not a fallback.
+
+The previous setup (`COURSIER_MIRRORS` with a versioned `.properties` file) *replaced* Central
+with the mirror. The mirror syncs a few times a day, so an artifact released minutes ago could not be
+resolved at all.
+With the resolver-chain approach a file the mirror does not have yet comes from repo1.
+
+Robolectric 4.18.1 already falls back to the same Google mirror in its separate runtime
 downloader and retains SHA512 checks; no runtime-property change is needed here.
+
+`sbt scripted` tests (`sge-build/src/sbt-test`) start sbt with their own global base, so they
+resolve from the resolvers of each test build.
 
 Sources:
 
-- [Google-hosted Maven Central mirror](https://docs.cloud.google.com/docs/buildpacks/java#google-cloud-hosted-maven-central-mirror)
-- [Coursier mirror configuration](https://get-coursier.io/docs/other-mirrors)
-- [Exact Coursier2.1.25-M26 environment support](https://github.com/coursier/coursier/blob/v2.1.25-M26/modules/coursier/jvm/src/main/scala/coursier/CoursierEnv.scala)
-- [Exact sbt2.1.2 mirror loading and resolution](https://github.com/sbt/sbt/blob/v2.1.2/lm-coursier/src/main/scala/lmcoursier/internal/ResolutionRun.scala)
-- [Robolectric4.18.1 runtime fallback](https://github.com/robolectric/robolectric/blob/robolectric-4.18.1/plugins/maven-dependency-resolver/src/main/java/org/robolectric/internal/dependency/MavenDependencyResolver.java)
+- [Google-hosted Maven Central mirror](https://storage-download.googleapis.com/maven-central/index.html)
+- [The shared action and its notes](https://github.com/kubuszok/github-actions/tree/main/setup-scala)
+- [The mirror configuration it runs](https://github.com/kubuszok/github-actions/tree/main/maven-central-mirror)
 
-Offline verification: `python3 -B .github/scripts/test-sbt-guarded.py`. Tests check
-the exact mapping, environment setup from root/nested directories with spaces,
-setup ordering, missing configuration, and the existing retry/failure guards.
-
-Before landing, compare public mirror POM bytes and JAR checksum sidecars with
-already verified Central-cache files, then run the exact-head CI matrix, including
-fresh bootstrap and Robolectric resolution. The sbt launcher's own boot resolver
-is a separate layer from its Coursier dependency resolver; a fresh runner must
-also prove that boot path. Hosted macOS ARM runner capacity is a separate issue:
-this transport change does not alter runner labels or remove any required check.
+Offline verification: `python3 -B .github/scripts/test-sbt-guarded.py` checks that setup-scala
+installs coursier and sbt only through the shared step, after the Windows `unzip` prerequisite.

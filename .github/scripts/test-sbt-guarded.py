@@ -114,60 +114,30 @@ class GuardTest(unittest.TestCase):
             self.assertEqual(step["with"]["require"], "")
         self.assertEqual(plugin["with"]["working-directory"], "sge-build")
 
-    def test_windows_only_unzip_prerequisite_precedes_unchanged_coursier_action(self):
+    def test_windows_only_unzip_prerequisite_precedes_coursier_setup(self):
         steps = self.setup["runs"]["steps"]
         unzip = next(i for i, step in enumerate(steps) if step.get("name") == "Ensure unzip is available (Windows)")
-        coursier = next(i for i, step in enumerate(steps) if step.get("uses") == "coursier/setup-action@v3.0.2")
+        coursier = next(i for i, step in enumerate(steps) if step.get("uses") == "kubuszok/github-actions/setup-scala@main")
         self.assertLess(unzip, coursier)
         self.assertEqual(steps[unzip]["if"], "runner.os == 'Windows'")
         self.assertEqual(steps[unzip]["shell"], "pwsh")
 
-    def test_mirror_maps_only_central_and_preserves_other_resolver_roots(self):
-        path = ROOT / ".github/ci/maven-central-mirror.properties"
-        entries = [line.split("=", 1) for line in path.read_text().splitlines() if line and not line.startswith("#")]
-        properties = dict(entries)
-        self.assertEqual(len(entries), len(properties))
-        self.assertEqual(set(properties), {"central.from", "central.to", "central.type"})
-        sources = set(properties["central.from"].split(";"))
-        self.assertEqual(sources, {"https://repo1.maven.org/maven2", "https://repo.maven.apache.org/maven2"})
-        self.assertEqual(properties["central.to"], "https://maven-central.storage-download.googleapis.com/maven2")
-        self.assertEqual(properties["central.type"], "maven")
-        protected = {"https://central.sonatype.com/repository/maven-snapshots", "https://maven.google.com",
-                     "https://repo.scala-sbt.org/scalasbt/sbt-plugin-releases", "ivy2Local", "file:/local-repository"}
-        self.assertFalse(sources & protected)
-
-    def test_shared_setup_exports_absolute_mirror_for_root_and_nested_builds(self):
+    def test_shared_setup_installs_sbt_from_maven_central_mirror_first(self):
         steps = self.setup["runs"]["steps"]
-        mirror = next(i for i, step in enumerate(steps) if step.get("name") == "Configure Maven Central mirror")
-        coursier = next(i for i, step in enumerate(steps) if step.get("uses") == "coursier/setup-action@v3.0.2")
-        self.assertLess(mirror, coursier)
-        self.assertNotIn("if", steps[mirror])
-        self.assertEqual(steps[coursier]["with"]["apps"], "sbt")
-        workspace = self.root / "workspace with spaces"
-        config = workspace / ".github/ci/maven-central-mirror.properties"
-        config.parent.mkdir(parents=True)
-        original = (ROOT / ".github/ci/maven-central-mirror.properties").read_bytes()
-        config.write_bytes(original)
-        for directory in (workspace, workspace / "sge-build", workspace / "demos"):
-            with self.subTest(directory=directory.name):
-                directory.mkdir(exist_ok=True)
-                output = self.root / "github-env"
-                output.write_text("EXISTING=preserved\n")
-                env = dict(os.environ, GITHUB_WORKSPACE=str(workspace), GITHUB_ENV=str(output))
-                result = subprocess.run(["bash", "-c", steps[mirror]["run"]], cwd=directory, env=env, text=True, capture_output=True)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(output.read_text(), f"EXISTING=preserved\nCOURSIER_MIRRORS={config}\n")
-                self.assertEqual(config.read_bytes(), original)
-
-    def test_missing_versioned_mirror_fails_before_environment_changes(self):
-        step = next(step for step in self.setup["runs"]["steps"] if step.get("name") == "Configure Maven Central mirror")
-        output = self.root / "github-env"
-        output.write_text("EXISTING=preserved\n")
-        env = dict(os.environ, GITHUB_WORKSPACE=str(self.root), GITHUB_ENV=str(output))
-        result = subprocess.run(["bash", "-c", step["run"]], cwd=self.root, env=env, text=True, capture_output=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("configuration is missing", result.stdout)
-        self.assertEqual(output.read_text(), "EXISTING=preserved\n")
+        setup = [i for i, step in enumerate(steps) if step.get("uses") == "kubuszok/github-actions/setup-scala@main"]
+        self.assertEqual(len(setup), 1)
+        step = steps[setup[0]]
+        self.assertNotIn("if", step)
+        self.assertEqual(step["with"]["apps"], "sbt")
+        # Only the snapshot directory is cached, by the step above; no general coursier cache.
+        self.assertEqual(step["with"]["cache"], False)
+        unzip = next(i for i, s in enumerate(steps) if s.get("name") == "Ensure unzip is available (Windows)")
+        self.assertLess(unzip, setup[0])
+        # coursier is installed only through the shared step, which configures the mirror first.
+        self.assertFalse(any(str(s.get("uses", "")).startswith("coursier/setup-action") for s in steps))
+        # The mirror is a first choice with repo1 as fallback, not a replacement of Central.
+        self.assertFalse(any("COURSIER_MIRRORS" in (s.get("run") or "") for s in steps))
+        self.assertFalse((ROOT / ".github/ci/maven-central-mirror.properties").exists())
 
 
 if __name__ == "__main__":

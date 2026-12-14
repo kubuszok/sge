@@ -88,6 +88,7 @@ handled automatically by the workflow and don't need manual installation.
 
 - JDK 25 (via `actions/setup-java` with Zulu)
 - sbt (via `sbt/setup-sbt`)
+- coursier, the JVM and sbt (`kubuszok/github-actions/setup-scala`, in `setup-scala`): Google's Maven Central mirror first, repo1 as fallback; see [ci-maven-central-mirror.md](ci-maven-central-mirror.md)
 
 ### Linux runners
 
