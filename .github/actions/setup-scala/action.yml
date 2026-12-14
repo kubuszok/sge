@@ -49,7 +49,7 @@ runs:
     # The ONE exception: the hand-pinned snapshot jars (the engine, the native providers, 20-35 MB each)
     # come from Sonatype's snapshot repository, where a download cut off mid-body fails the job. Only
     # that directory is cached, per OS, keyed on the files that pin the snapshots.
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       with:
         path: |
           ~/.cache/coursier/v1/https/central.sonatype.com/repository/maven-snapshots

@@ -85,7 +85,7 @@ runs:
     - name: Restore the extensions' generated trees
       id: ecs-restore
       if: inputs.mode == 'restore' || inputs.mode == 'generate'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           target/balticporter-sge-ecs
@@ -108,7 +108,7 @@ runs:
 
     - name: Save the extensions' generated trees
       if: inputs.mode == 'generate' && steps.ecs-restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: |
           target/balticporter-sge-ecs
