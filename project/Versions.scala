@@ -24,7 +24,7 @@ object Versions {
   val xml              = "2.5.0"
 
   // Tests
-  val munit           = "1.3.6"
+  val munit           = "1.3.7"
   val munitScalacheck = "1.3.1"
 
   // Native component providers (from sge-native-providers repo)
