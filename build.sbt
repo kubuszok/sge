@@ -1685,7 +1685,7 @@ val `sge-it-browser` = (projectMatrix in file("sge-test/it-browser"))
   .settings(mimaSettings)
   .settings(
     Test / baseDirectory := (ThisBuild / baseDirectory).value,
-    libraryDependencies += "com.microsoft.playwright" % "playwright" % "1.65.2" % Test,
+    libraryDependencies += "com.microsoft.playwright" % "playwright" % "1.66.1" % Test,
     Test / resourceGenerators += Def.task {
       Def.uncached {
         val _ = (sge.js(Versions.scala3) / Compile / fullClasspath).value
