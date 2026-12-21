@@ -40,17 +40,17 @@ class BlenderShapeKeysNumberFormatSuite extends munit.FunSuite {
   test(
     "JS E2E: 1e2 through the codec → \"100\" (BigDecimal.toString = \"1E+2\", contains '+'; Scala.js Double.toString = \"100\")"
   ) {
-    // readBigDecimal stores "1E+2" in JsonNumber.value; numberToString's long/double scan MUST accept '+' to classify this
+    // The codec stores "1E+2" in JsonNumber.value; numberToString's long/double scan MUST accept '+' to classify this
     // as a double. Dropping '+' from the scan set (line 135) makes this render "1E+2" verbatim instead — the surviving
     // mutation N1, killed by this E2E row. Scala.js Double.toString of the whole-valued double yields "100".
     assertEquals(parseSingleEndToEnd("1e2"), "100")
   }
 
   test(
-    "JS E2E: -0.0 through the codec → \"0\" (readBigDecimal drops the negative-zero sign; Scala.js Double.toString(0.0) = \"0\")"
+    "JS E2E: -0.0 through the codec → \"0\" (Scala.js Double.toString(-0.0) = \"0\")"
   ) {
-    // The shared JsonCodec decodes -0.0 via readBigDecimal, whose BigDecimal.toString is "0.0" (sign dropped) before
-    // numberToString runs; Scala.js Double.toString then yields "0". The actual codec divergence from gdx ("-0.0").
+    // The shared JsonCodec keeps a negative zero as its text "-0.0" (since Kindlings 0.4.1); Scala.js Double.toString then
+    // drops the sign and the ".0". The divergence from gdx ("-0.0") is a property of Scala.js, not of the codec.
     assertEquals(parseSingleEndToEnd("-0.0"), "0")
   }
 }

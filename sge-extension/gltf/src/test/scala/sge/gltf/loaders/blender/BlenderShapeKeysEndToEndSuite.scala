@@ -5,16 +5,16 @@
  *
  * End-to-end numeric coverage for ISS-513 — drives BlenderShapeKeys.parse's
  * numberToString classification through the REAL codec (GLTFJsonParser.parse of a
- * full glTF document, decoded via GLTFExtras' kindlings Json codec → readBigDecimal →
- * JsonNumber.value = BigDecimal.toString). The platform-agnostic semantics suite feeds
+ * full glTF document, decoded via GLTFExtras' kindlings Json codec, which reads numbers
+ * exactly into JsonNumber.value). The platform-agnostic semantics suite feeds
  * tokens verbatim via JsonNumber.fromString, which bypasses the codec; that left a hole
  * where numberToString's long/double scan set could lose codec-introduced characters
  * (notably '+' from BigDecimal's "1E+2") without any committed suite turning red. These
  * rows close that hole by exercising the exact decode path the loader takes at runtime.
  *
  * Cross-platform rows only — tokens whose Long.toString / Double.toString form is
- * identical on JVM, Scala Native and Scala.js. The codec-divergent / Double.toString-
- * divergent rows (1e2, -0.0, the >34-digit integer rounding case) are pinned per platform
+ * identical on JVM, Scala Native and Scala.js. The Double.toString-divergent rows (1e2,
+ * -0.0) and the 40-digit integer are pinned per platform
  * in BlenderShapeKeysNumberFormatSuite (scalajvm/scalanative/scalajs).
  */
 package sge
@@ -37,7 +37,7 @@ class BlenderShapeKeysEndToEndSuite extends munit.FunSuite {
   }
 
   test("E2E: trailing-zero decimal 10.50 → \"10.5\" through the real codec (Double.toString, JsonValue.java:398)") {
-    // readBigDecimal preserves scale, BigDecimal.toString = "10.50"; Double.parseDouble/toString normalises to "10.5".
+    // The codec preserves scale, BigDecimal.toString = "10.50"; Double.parseDouble/toString normalises to "10.5".
     assertEquals(parseSingleEndToEnd("10.50"), "10.5")
   }
 
@@ -51,7 +51,7 @@ class BlenderShapeKeysEndToEndSuite extends munit.FunSuite {
   }
 
   test("E2E: 30-digit integer falls back to the verbatim token through the real codec (JsonReader.java:256-266)") {
-    // 30 significant digits < DECIMAL128's 34, so readBigDecimal does NOT round; BigDecimal.toString keeps the plain digits.
+    // The codec reads integers exactly; BigDecimal.toString keeps the plain digits.
     // couldBeLong is true but Long.parseLong overflows, so numberToString returns the raw token verbatim — exactly gdx's
     // string(valueName, value) fallback.
     assertEquals(parseSingleEndToEnd("123456789012345678901234567890"), "123456789012345678901234567890")

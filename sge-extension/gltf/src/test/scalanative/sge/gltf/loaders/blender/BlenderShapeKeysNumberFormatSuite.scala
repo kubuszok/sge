@@ -32,27 +32,29 @@ class BlenderShapeKeysNumberFormatSuite extends munit.FunSuite {
   test(
     "Native E2E: 1e2 through the codec → \"100.0\" (BigDecimal.toString = \"1E+2\", contains '+'; Double.toString = \"100.0\")"
   ) {
-    // readBigDecimal stores "1E+2" in JsonNumber.value; numberToString's long/double scan MUST accept '+' to classify this
+    // The codec stores "1E+2" in JsonNumber.value; numberToString's long/double scan MUST accept '+' to classify this
     // as a double, then Double.parseDouble/toString → "100.0". Dropping '+' from the scan set (line 135) makes this render
     // "1E+2" verbatim instead — the surviving mutation N1, killed by this E2E row.
     assertEquals(parseSingleEndToEnd("1e2"), "100.0")
   }
 
   test(
-    "Native E2E: -0.0 through the codec → \"0.0\" (readBigDecimal drops the negative-zero sign; Double.toString(0.0) = \"0.0\")"
+    "Native E2E: -0.0 through the codec → \"-0.0\" (the codec keeps the negative-zero sign; matches gdx)"
   ) {
-    // The shared JsonCodec decodes -0.0 via readBigDecimal, whose BigDecimal.toString is "0.0" (sign dropped) before
-    // numberToString runs. This is the actual codec divergence from gdx (gdx renders Double.toString(-0.0) = "-0.0").
-    assertEquals(parseSingleEndToEnd("-0.0"), "0.0")
+    // The shared JsonCodec keeps a negative zero as its text "-0.0" (since Kindlings 0.4.1; before, the sign was dropped),
+    // so numberToString renders Double.toString(-0.0) = "-0.0", as gdx does.
+    assertEquals(parseSingleEndToEnd("-0.0"), "-0.0")
   }
 
   test(
-    "Native E2E: 40-digit integer → \"1.2345678901234568E39\" (>34-sig-digit codec rounding double-rendered; diverges from gdx's verbatim token)"
+    "Native E2E: 40-digit integer → the verbatim token (the codec reads integers exactly; matches gdx)"
   ) {
     // gdx classifies the digits-only token as couldBeLong, overflows Long.parseLong and renders the 40-digit token VERBATIM
-    // (JsonReader.java:256-266). The port's codec rounds it in DECIMAL128 to "1.234567890123456789012345678901235E+39"
-    // (34 sig digits) before numberToString sees it; the '.'/'E'/'+' then route it through Double.parseDouble/toString to
-    // "1.2345678901234568E39". This divergence is a property of readBigDecimal's DECIMAL128 rounding, not BlenderShapeKeys.
-    assertEquals(parseSingleEndToEnd("1234567890123456789012345678901234567890"), "1.2345678901234568E39")
+    // (JsonReader.java:256-266). The port's codec reads the integer exactly (since Kindlings 0.4.1; before, it was rounded
+    // to DECIMAL128's 34 digits), so numberToString sees the same digits and takes the same fallback.
+    assertEquals(
+      parseSingleEndToEnd("1234567890123456789012345678901234567890"),
+      "1234567890123456789012345678901234567890"
+    )
   }
 }
