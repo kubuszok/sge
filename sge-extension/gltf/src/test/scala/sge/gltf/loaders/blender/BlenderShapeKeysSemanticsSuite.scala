@@ -52,10 +52,9 @@ class BlenderShapeKeysSemanticsSuite extends munit.FunSuite {
   // That divergence is real (Scala.js j.l.Double.toString, not BlenderShapeKeys) and is proven, not papered over,
   // by the platform-specific BlenderShapeKeysNumberFormatSuite under scalajvm / scalanative / scalajs.
 
-  test("codec divergence surfaced: parsed -0.0 normalises to \"0.0\" upstream in JsonNumber.fromBigDecimal") {
-    // Documents (does not paper over) the residual divergence from gdx: the shared JsonCodec decodes -0.0 through
-    // readBigDecimal, which drops the sign, so JsonNumber.value is already "0.0" when elementToString runs. This is a
-    // property of the codec (JsonCodec.decode → readBigDecimal → JsonNumber.fromBigDecimal), not of BlenderShapeKeys.
+  test("JsonNumber.fromBigDecimal has no negative zero: BigDecimal(\"-0.0\") is \"0.0\"") {
+    // A BigDecimal has no negative zero, so a JsonNumber made from one cannot keep the sign. The shared JsonCodec does not
+    // go this way: it keeps a parsed -0.0 as its text (pinned end-to-end in BlenderShapeKeysNumberFormatSuite).
     assertEquals(JsonNumber.fromBigDecimal(BigDecimal("-0.0")).value, "0.0")
   }
 

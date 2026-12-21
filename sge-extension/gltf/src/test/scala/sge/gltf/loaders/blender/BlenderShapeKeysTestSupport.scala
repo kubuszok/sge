@@ -56,9 +56,8 @@ object BlenderShapeKeysTestSupport {
   }
 
   /** Builds a single-mesh glTF JSON document whose mesh carries `extras.targetNames` holding the given raw numeric token, parses it through the REAL codec (GLTFJsonParser.parse → readFromString[GLTF]
-    * → GLTFExtras codec → kindlings Json codec → readBigDecimal → JsonNumber.value = BigDecimal.toString), then runs BlenderShapeKeys.parse and returns the single converted element. Unlike
-    * `parseSingle` (which feeds a JsonNumber.fromString token verbatim, bypassing the codec) this exercises the full decode path, so codec number normalisation (e.g. `1e2` → "1E+2", `-0.0` → "0.0",
-    * >34-digit rounding) is observable in the output.
+    * → GLTFExtras codec → kindlings Json codec → JsonNumber.value), then runs BlenderShapeKeys.parse and returns the single converted element. Unlike `parseSingle` (which feeds a
+    * JsonNumber.fromString token verbatim, bypassing the codec) this exercises the full decode path, so codec number normalisation (e.g. `1e2` → "1E+2") is observable in the output.
     */
   def parseSingleEndToEnd(rawNumericToken: String): String = {
     val json =

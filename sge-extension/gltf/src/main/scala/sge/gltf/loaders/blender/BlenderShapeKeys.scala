@@ -103,15 +103,11 @@ object BlenderShapeKeys {
     * digits/sign keep `couldBeLong`; any of `.`/`e`/`E` flips to `couldBeDouble`; any other character abandons both; a long that overflows `Long.parseLong` or a double that fails `Double.parseDouble`
     * falls through to a verbatim string element (JsonReader.java:256-266).
     *
-    * The kindlings AST does not store the original token: `JsonCodec` decodes every number through `readBigDecimal` and stores `BigDecimal.toString` in `JsonNumber.value` (e.g. `1e2` → "1E+2",
-    * `10.50` → "10.50", `-0.0` → "0.0" — the BigDecimal normaliser drops the negative-zero sign before this method ever runs). To reproduce gdx's `Long/Double.toString` output we therefore re-run
-    * JsonReader's token classification over `JsonNumber.value` and emit `Long.toString`/`Double.toString` of the re-parsed value, falling back to the raw string when both parses fail (mirroring gdx's
-    * string fallback at JsonReader.java:256-266). This makes `5` → "5", `0.6` → "0.6", `1e2` → "100.0" and `10.50` → "10.5" match gdx. Two residual divergences are caused upstream by the shared
-    * codec, not here: `-0.0` renders "0.0" (BigDecimal normalisation drops the sign), and a token gdx would render VERBATIM via its string fallback — an integer literal beyond `Long`'s range AND
-    * beyond DECIMAL128's 34 significant digits (e.g. a 40-digit integer) — is rounded by `readBigDecimal` into a `BigDecimal.toString` exponent form (`1.234…235E+39`) before this method sees it, so
-    * the port routes it through `Double.parseDouble`/`Double.toString` (→ "1.2345678901234568E39") instead of emitting the original digits. Decimal tokens with a `.` beyond 34 significant digits do
-    * NOT diverge: both gdx and the port collapse them through `Double.parseDouble` to the same byte-for-byte double form. Both residual divergences are properties of `JsonCodec`/`readBigDecimal`,
-    * outside BlenderShapeKeys.
+    * The kindlings AST does not store the original token: `JsonCodec` reads every number exactly and `JsonNumber.value` is the text of that value (e.g. `1e2` → "1E+2", `10.50` → "10.50", `-0.0` →
+    * "-0.0"). To reproduce gdx's `Long/Double.toString` output we therefore re-run JsonReader's token classification over `JsonNumber.value` and emit `Long.toString`/`Double.toString` of the
+    * re-parsed value, falling back to the raw string when both parses fail (mirroring gdx's string fallback at JsonReader.java:256-266). This makes `5` → "5", `0.6` → "0.6", `1e2` → "100.0", `10.50`
+    * → "10.5", `-0.0` → "-0.0" and an integer literal beyond `Long`'s range (its digits verbatim) match gdx. (Before Kindlings 0.4.1 the codec dropped the sign of `-0.0` and rounded integers beyond
+    * 34 digits.)
     */
   private def elementToString(element: Json): Nullable[String] =
     element.fold(
