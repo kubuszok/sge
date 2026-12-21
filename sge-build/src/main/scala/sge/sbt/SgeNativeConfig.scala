@@ -27,7 +27,7 @@ object SgeNativeConfig {
       case Some(target) => target.toLowerCase(Locale.ROOT).split('-').drop(1).take(2).exists(part => part.startsWith("windows") || part.startsWith("win32"))
       case None         => hostOsName.toLowerCase(Locale.ROOT).startsWith("windows")
     }
-    // Native 0.5.13 leaves Windows zlib selection to the consuming build.
+    // Native 0.5.14 leaves Windows zlib selection to the consuming build.
     // Keep an explicit consumer choice and every provider flag in order.
     if (windows && !existing.exists(option => option == "-lz" || option == "-lzlib")) existing :+ "-lzlib"
     else existing
