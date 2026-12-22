@@ -91,7 +91,9 @@ jobs:
           command: sbt ci-jvm-3
 
   build-and-publish:
-    runs-on: macos-latest
+    # nothing here is platform-specific (sgeValidateNativeLibs inspects the binaries inside the
+    # resolved provider jar; Native artifacts are NIR), and macOS runners are scarce
+    runs-on: ubuntu-latest
 
     # Publish only after the gate passes — GitHub skips this job whenever `gate` fails (or is
     # itself skipped), so an unvalidated / broken commit can never reach ci-release. ISS-695.
