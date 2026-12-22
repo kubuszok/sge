@@ -192,11 +192,11 @@ jobs:
       matrix:
         # macos-x86_64 and windows-aarch64 are withdrawn (see ci.yml's plan job); Scala Native
         # cannot link the release on the Windows runner, so that row verifies the JVM package only.
-        include:
-          - { os: ubuntu-latest, label: linux-x86_64, native: true, timeout: 45 }
-          - { os: ubuntu-24.04-arm, label: linux-aarch64, native: true, timeout: 45 }
-          - { os: macos-latest, label: macos-aarch64, native: true, timeout: 45 }
-          - { os: windows-latest, label: windows-x86_64, native: false, timeout: 45 }
+        # macOS runners are scarce: a pull request skips the macos row, a push runs it (as ci.yml).
+        include: >-
+          ${{ fromJSON(format('[{0}{1}]',
+            '{"os":"ubuntu-latest","label":"linux-x86_64","native":true,"timeout":45},{"os":"ubuntu-24.04-arm","label":"linux-aarch64","native":true,"timeout":45},{"os":"windows-latest","label":"windows-x86_64","native":false,"timeout":45}',
+            github.event_name != 'pull_request' && ',{"os":"macos-latest","label":"macos-aarch64","native":true,"timeout":45}' || '')) }}
     steps:
       - uses: actions/checkout@v7
         with:
