@@ -96,8 +96,10 @@ jobs:
             {"os":"windows-latest","label":"windows-x86_64","timeout":30}
           ]'
           emit() {
+            # macOS runners are scarce (a pull request waited hours for one that never came):
+            # pull requests skip them, master pushes run them
             if [ "$IS_PR" = "true" ]; then
-              jq -c 'map(select(.label != "macos-x86_64"))' <<<"$2"
+              jq -c 'map(select(.os | startswith("macos") | not))' <<<"$2"
             else
               jq -c . <<<"$2"
             fi | sed "s/^/$1=/" >> "$GITHUB_OUTPUT"
